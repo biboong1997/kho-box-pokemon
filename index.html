@@ -122,7 +122,6 @@ nav button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--acc
     <div class="tools2">
       <div style="display:flex;flex-wrap:wrap;gap:8px 20px"><label class="switch"><input type="checkbox" id="fOwned"> Chỉ hiện các hộp đang sở hữu</label><label class="switch"><input type="checkbox" id="fCheck"> Cần kiểm tra</label></div>
       <span id="count" style="color:var(--muted)"></span>
-      <button class="primary" data-act="box-add">+ Thêm Box mới</button>
     </div>
     <div class="grid" id="grid"></div>
   </section>
@@ -1023,7 +1022,6 @@ document.addEventListener('click',e=>{
   else if(act==='close')closeDlg();
   else if(act==='io')ioDlg();
   else if(act==='buy')buyDlg(id);
-  else if(act==='box-add')boxDlg();
   else if(act==='box-edit')boxDlg(boxById(id));
   else if(act==='reset-filters')resetFilters();
   else if(act==='toggle'){const k=el.dataset.key;ui.open.has(k)?ui.open.delete(k):ui.open.add(k);renderPortfolio();document.querySelector(`tr.pos[data-key="${CSS.escape(k)}"] button`)?.focus()}
