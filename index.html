@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kho box Pokémon Nhật</title>
+<meta name="claude:search" content="Sổ kho nội bộ cho hộp thẻ Pokémon Nhật Bản: tra cứu hộp theo mã, tên, thời kỳ, ghi lại từng lần mua theo hồ sơ và tính giá mua trung bình. Giao diện tiếng Việt, có xuất và nhập file JSON.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Be+Vietnam+Pro:wght@400;500;600;700&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Bố cục: thanh hồ sơ cố định trên cùng, lưới hộp hoặc sổ vốn bên dưới. Điểm nhấn: mã bộ cỡ lớn và con dấu "đang giữ". */
+:root{
+  color-scheme:light;
+  --bg:#e9edf2; --surface:#ffffff; --surface2:#f4f6f9; --line:#cfd6e0;
+  --ink:#16213a; --muted:#56627a; --accent:#1f49b6; --accent-ink:#ffffff;
+  --seal:#b3233b; --seal-bg:#fbe9ec; --warn-bg:#fff3cf; --warn-ink:#5c4500;
+  --f-body:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-code:"Barlow Condensed","Arial Narrow",var(--f-body);
+  --f-ja:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic","Meiryo",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --bg:#0f1524; --surface:#182036; --surface2:#1f2944; --line:#313d5c;
+  --ink:#e8ecf6; --muted:#a3aec6; --accent:#8aa8ff; --accent-ink:#0f1524;
+  --seal:#ff8a9b; --seal-bg:#3a1d29; --warn-bg:#3b3113; --warn-ink:#ffe08a;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f1524; --surface:#182036; --surface2:#1f2944; --line:#313d5c;
+  --ink:#e8ecf6; --muted:#a3aec6; --accent:#8aa8ff; --accent-ink:#0f1524;
+  --seal:#ff8a9b; --seal-bg:#3a1d29; --warn-bg:#3b3113; --warn-ink:#ffe08a;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;font-weight:500}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.danger{color:var(--seal);border-color:var(--seal)}
+button.small{padding:4px 10px;font-size:13px}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--accent)}
+.wrap{max-width:1280px;margin:0 auto;padding:0 16px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+@media (max-width:640px){header{position:static}}
+.bar{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding-top:10px;padding-bottom:10px}
+h1{margin:0;font-size:20px;letter-spacing:-.01em}
+.profile{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.profile label{font-weight:600;margin-right:2px}
+.profile select{width:auto;min-width:180px;max-width:260px;font-weight:600}
+nav{display:flex;gap:4px}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 14px 10px}
+nav button[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:700}
+.banner{background:var(--warn-bg);color:var(--warn-ink);padding:9px 14px;border-radius:8px;margin-top:14px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+</style>
+<header>
+  <div class="wrap bar">
+    <h1>Kho box Pokémon Nhật</h1>
+    <div class="profile">
+      <label for="profileSel">Hồ sơ</label>
+      <select id="profileSel"></select>
+      <button class="small" data-act="profile-add">Thêm</button>
+      <button class="small" data-act="profile-rename">Đổi tên</button>
+      <button class="small danger" data-act="profile-del">Xóa</button>
+    </div>
+  </div>
+  <div class="wrap bar" style="padding-top:0;padding-bottom:0">
+    <nav role="tablist">
+      <button role="tab" id="tab-catalog" data-act="view" data-view="catalog">Danh mục box</button>
+      <button role="tab" id="tab-portfolio" data-act="view" data-view="portfolio">Danh mục của tôi</button>
+    </nav>
+    <button class="small" data-act="io" style="margin-bottom:6px">Nhập/Xuất dữ liệu</button>
+  </div>
+</header>
+
+<main class="wrap" style="padding-bottom:48px">
+  <div class="banner" id="storageWarn" hidden>Trình duyệt này không cho lưu dữ liệu. Hãy xuất file JSON trước khi đóng trang.</div>
+
+<style>
+.tools{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr;gap:8px;margin:16px 0 10px}
+.tools2{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.switch{display:flex;align-items:center;gap:8px;font-weight:500}
+@media (max-width:860px){.tools{grid-template-columns:1fr 1fr}.tools .q{grid-column:1/-1}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+.art{height:170px;background:var(--surface2);display:flex;align-items:center;justify-content:center;border-bottom:4px solid var(--era,var(--line))}
+.art img{max-width:100%;max-height:100%;object-fit:contain}
+.art svg{height:150px;width:auto}
+.body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.row1{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.code{font:700 30px/1 var(--f-code)}
+.type{font-size:12px;color:var(--muted);text-align:right}
+.ja{font:700 15px/1.4 var(--f-ja)}
+.en{font-weight:600;font-size:14px}
+.vi{font-size:13px;color:var(--muted)}
+.specs{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
+.specs dt{color:var(--muted)}
+.specs dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.chk{background:var(--warn-bg);color:var(--warn-ink);border-radius:6px;padding:4px 8px;font-size:12px}
+.stamp{border:2px solid var(--seal);color:var(--seal);background:var(--seal-bg);border-radius:6px;padding:5px 9px;font-size:13px;font-weight:600}
+.actions{display:flex;gap:6px;margin-top:auto;padding-top:4px}
+.actions .primary{flex:1}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:32px 16px;text-align:center;grid-column:1/-1}
+</style>
+  <section id="view-catalog">
+    <div class="tools">
+      <input class="q" id="q" type="search" placeholder="Tìm theo mã bộ, tên Nhật, Anh hoặc Việt" aria-label="Tìm kiếm">
+      <select id="fEra" aria-label="Thời kỳ"></select>
+      <select id="fType" aria-label="Loại hộp"></select>
+      <select id="fYear" aria-label="Năm phát hành"></select>
+      <select id="fSort" aria-label="Sắp xếp"><option value="new">Mới nhất trước</option><option value="old">Cũ nhất trước</option></select>
+    </div>
+    <div class="tools2">
+      <div style="display:flex;flex-wrap:wrap;gap:8px 20px"><label class="switch"><input type="checkbox" id="fOwned"> Chỉ hiện các hộp đang sở hữu</label><label class="switch"><input type="checkbox" id="fCheck"> Cần kiểm tra</label></div>
+      <span id="count" style="color:var(--muted)"></span>
+      <button class="primary" data-act="box-add">+ Thêm Box mới</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat span{color:var(--muted);font-size:13px}
+.stat strong{display:block;font:700 34px/1.15 var(--f-code);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media (max-width:640px){.stats{grid-template-columns:1fr}}
+.tablebox{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:820px;font-size:14px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--muted);font-weight:600}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.pos{cursor:pointer}
+tr.pos:hover{background:var(--surface2)}
+.name{display:flex;gap:10px;align-items:center;min-width:240px}
+.thumb{width:54px;height:54px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--surface2);border-radius:6px}
+.thumb img,.thumb svg{max-width:100%;max-height:100%}
+.name button{border:0;background:none;padding:0;text-align:left;font-weight:600}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:12px;white-space:nowrap}
+tr.hist>td{background:var(--surface2);padding:8px 12px 14px}
+tr.hist table{min-width:0}
+tr.hist td,tr.hist th{padding:6px 8px}
+</style>
+  <section id="view-portfolio" hidden>
+    <div class="stats">
+      <div class="stat"><span>Tổng số hộp đang giữ</span><strong id="sQty">0</strong></div>
+      <div class="stat"><span>Số mã hộp khác nhau</span><strong id="sCodes">0</strong></div>
+      <div class="stat"><span>Tổng tiền vốn đã bỏ ra</span><strong id="sCost">0 đ</strong></div>
+    </div>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>Hộp</th><th>Tình trạng seal</th><th class="num">Tổng số lượng</th><th class="num">Giá mua trung bình</th><th class="num">Tổng tiền vốn</th><th class="num">Ngày mua gần nhất</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p style="color:var(--muted);font-size:13px">Bấm vào một dòng để xem, sửa hoặc xóa từng lần mua. Giá trung bình = tổng tiền đã chi ÷ tổng số hộp, tính riêng cho nguyên seal và mất seal.</p>
+  </section>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0}
+dialog::backdrop{background:rgba(8,12,24,.6)}
+.dlg{padding:18px 20px}
+.dlg h2{margin:0 0 12px;font-size:18px;text-wrap:balance}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.form .full{grid-column:1/-1}
+@media (max-width:520px){.form{grid-template-columns:1fr}}
+fieldset{border:0;padding:0;margin:0}
+legend{font-size:13px;font-weight:600;margin-bottom:4px}
+.radios{display:flex;flex-wrap:wrap;gap:8px 20px}
+.form .radios label{flex-direction:row;align-items:center;gap:6px;font-weight:500;font-size:15px}
+.foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
+.foot .left{margin-right:auto}
+.error{color:var(--seal);font-weight:600;margin:10px 0 0}
+.hint{font-size:13px;color:var(--muted);font-weight:400;margin:4px 0}
+.io h3{font-size:15px;margin:16px 0 4px}
+textarea{min-height:90px;font-size:13px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;z-index:20;max-width:calc(100vw - 32px)}
+</style>
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+const KEY='pkbox.v1';
+const TYPES=['Expansion Pack','Enhanced Expansion','High Class Pack','Special Box','Deck Box'];
+const ERAS=['Nguyên bản (1996–1999)','Neo','VS / web','e-Card','ADV','PCG','DP / DPt','LEGEND','BW','XY','Sun & Moon','Sword & Shield','Scarlet & Violet','MEGA'];
+const ERA_COLOR=['#c9a227','#6b7fd7','#8a8f98','#3f9d8f','#b0533c','#8e5bb5','#5c7fa3','#a8862f','#3b3f46','#2f8fd0','#e07b24','#2b62c9','#c0364e','#1f9a6b'];
+
+/* [id, mã, tên Nhật, tên Anh, tên Việt, loại, thời kỳ, ngày, gói/hộp, thẻ/gói, giá gói ¥, giá hộp ¥, thuế, cần kiểm tra] */
+const SEED=[
+["pmcg1","PMCG1","拡張パック 第1弾","Expansion Pack (Base Set)","Bộ cơ bản đầu tiên",0,0,"1996-10-20",60,10,291,17460,"chưa thuế",""],
+["pmcg2","PMCG2","ポケモンジャングル","Pokémon Jungle","Rừng Pokémon",0,0,"1997-03-05",60,10,300,18000,"chưa thuế","Có nguồn ghi giá gói ¥291 thay vì ¥300"],
+["pmcg3","PMCG3","化石の秘密","Mystery of the Fossils","Bí mật hóa thạch",0,0,"1997-06-21",60,10,300,18000,"chưa thuế","Có nguồn ghi giá gói ¥291 thay vì ¥300"],
+["pmcg4","PMCG4","ロケット団","Team Rocket","Đội Rocket",0,0,"1997-11-21",60,10,300,18000,"chưa thuế","Có nguồn ghi giá gói ¥291 thay vì ¥300"],
+["pmcg5","PMCG5","リーダーズスタジアム","Leaders' Stadium","Đấu trường Thủ lĩnh",0,0,"1998-10-24",60,10,300,18000,"chưa thuế","Có nguồn ghi giá gói ¥291 thay vì ¥300"],
+["pmcg6","PMCG6","闇からの挑戦","Challenge from the Darkness","Thử thách từ bóng tối",0,0,"1999-06-25",60,10,300,18000,"chưa thuế","Có nguồn ghi giá gói ¥291 thay vì ¥300"],
+["neo1","neo1","金、銀、新世界へ...","Gold, Silver, to a New World","Vàng, Bạc và thế giới mới",0,1,"2000-02-04",60,10,300,18000,"chưa thuế",""],
+["neo2","neo2","遺跡をこえて...","Crossing the Ruins","Vượt qua di tích",0,1,"2000-07-07",60,10,300,18000,"chưa thuế",""],
+["neo3","neo3","めざめる伝説","Awakening Legends","Huyền thoại thức tỉnh",0,1,"2000-11-23",60,10,300,18000,"chưa thuế",""],
+["neo4","neo4","闇、そして光へ...","Darkness, and to Light","Bóng tối và ánh sáng",0,1,"2001-04-20",60,10,300,18000,"chưa thuế",""],
+["vs1","VS1","ポケモンカード★VS","Pokémon Card VS","Pokémon Card VS",0,2,"2001-07-19",null,null,null,null,"","Chưa có nguồn cho giá gốc và quy cách"],
+["web1","web1","ポケモンカード★web","Pokémon Card web","Pokémon Card web",0,2,"2001-10-20",null,null,null,null,"","Chưa có nguồn cho giá gốc và quy cách"],
+["e1","E1","基本拡張パック","Base Expansion Pack (e-Card)","Bộ cơ bản e-Card",0,3,"2001-12-01",40,5,191,7640,"chưa thuế",""],
+["e2","E2","地図にない町","The Town on No Map","Thị trấn không có trên bản đồ",0,3,"2002-03-08",null,5,191,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["e3","E3","海からの風","Wind from the Sea","Gió từ biển",0,3,"2002-05-24",null,5,191,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["e4","E4","裂けた大地","Split Earth","Đại địa nứt vỡ",0,3,"2002-08-23",null,5,191,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["e5","E5","神秘なる山","Mysterious Mountains","Ngọn núi huyền bí",0,3,"2002-10-04",null,5,191,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["adv1","ADV1","拡張パック (ADV)","ADV Expansion Pack","Bộ mở rộng ADV",0,4,"2003-01-31",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["adv2","ADV2","砂漠のきせき","Miracle of the Desert","Phép màu sa mạc",0,4,"2003-04-18",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["adv3","ADV3","天空の覇者","Rulers of the Heavens","Bá chủ bầu trời",0,4,"2003-06-25",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["adv5","ADV5","とかれた封印","Undone Seal","Phong ấn được giải",0,4,"2004-01-16",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["adv4","ADV4","マグマVSアクア ふたつの野望","Magma VS Aqua: Two Ambitions","Magma đấu Aqua: hai tham vọng",1,4,"2003-10-24",null,10,300,null,"chưa thuế","Chưa rõ số gói/hộp"],
+["pcg1","PCG1","伝説の飛翔","Flight of Legends","Đôi cánh huyền thoại",0,5,"2004-04-09",20,11,300,6000,"chưa thuế",""],
+["pcg2","PCG2","蒼空の激突","Clash of the Blue Sky","Đụng độ trời xanh",0,5,"2004-07-01",20,11,300,6000,"chưa thuế",""],
+["pcg3","PCG3","ロケット団の逆襲","Rocket Gang Strikes Back","Đội Rocket phản công",0,5,"2004-10-15",20,11,300,6000,"chưa thuế",""],
+["pcg4","PCG4","金の空、銀の海","Golden Sky, Silvery Ocean","Trời vàng, biển bạc",0,5,"2005-04-08",20,11,300,6000,"chưa thuế",""],
+["pcg5","PCG5","まぼろしの森","Mirage Forest","Khu rừng ảo ảnh",0,5,"2005-06-30",20,11,300,6000,"chưa thuế",""],
+["pcg6","PCG6","ホロンの研究塔","Holon Research Tower","Tháp nghiên cứu Holon",0,5,"2005-10-28",20,11,300,6000,"chưa thuế",""],
+["pcg7","PCG7","ホロンの幻影","Holon Phantom","Ảo ảnh Holon",0,5,"2006-01-27",20,10,300,6000,"chưa thuế",""],
+["pcg8","PCG8","きせきの結晶","Miracle Crystal","Pha lê kỳ diệu",0,5,"2006-03-10",20,11,300,6000,"chưa thuế",""],
+["pcg9","PCG9","さいはての攻防","Offense and Defense of the Furthest Ends","Công thủ nơi tận cùng",0,5,"2006-06-29",20,11,300,6000,"chưa thuế",""],
+["pcg10","PCG10","ワールドチャンピオンズパック","World Champions Pack","Gói Nhà vô địch Thế giới",0,5,"2007-07-05",null,null,null,null,"","Chưa có nguồn cho giá gốc và quy cách"],
+["dp1a","DP1a","時空の創造 ダイヤモンドコレクション","Diamond Collection","Bộ sưu tập Kim cương",0,6,"2006-11-30",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["dp1b","DP1b","時空の創造 パールコレクション","Pearl Collection","Bộ sưu tập Ngọc trai",0,6,"2006-11-30",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["dp2","DP2","湖の秘密","Secret of the Lakes","Bí mật hồ nước",0,6,"2007-03-02",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["dp3","DP3","ひかる闇","Shining Darkness","Bóng tối tỏa sáng",0,6,"2007-07-05",20,11,300,6000,"chưa thuế",""],
+["dp4a","DP4a","月光の追跡","Moonlit Pursuit","Truy đuổi dưới trăng",0,6,"2007-10-26",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["dp4b","DP4b","夜明けの疾走","Dawn Dash","Bứt tốc bình minh",0,6,"2007-10-26",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["dp5a","DP5a","秘境の叫び","Cry from the Mysterious","Tiếng gọi bí cảnh",0,6,"2008-03-14",20,11,300,6000,"chưa thuế",""],
+["dp5b","DP5b","怒りの神殿","Temple of Anger","Đền thờ phẫn nộ",0,6,"2008-03-14",20,11,300,6000,"chưa thuế",""],
+["dp6","DP6","破空の激闘","Intense Fight in the Destroyed Sky","Đại chiến xé trời",0,6,"2008-07-10",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["pt1","Pt1","ギンガの覇道","Galactic's Conquest","Bá đạo Ngân Hà",0,6,"2008-10-10",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["pt2","Pt2","時の果ての絆","Bonds to the End of Time","Mối gắn kết đến tận cùng thời gian",0,6,"2008-12-26",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["pt3","Pt3","フロンティアの鼓動","Beat of the Frontier","Nhịp đập biên cương",0,6,"2009-03-06",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["pt4","Pt4","アルセウス光臨","Advent of Arceus","Arceus giáng lâm",0,6,"2009-07-08",20,11,300,6000,"chưa thuế","Số gói/hộp suy theo cùng thời kỳ"],
+["l1a","L1a","ハートゴールドコレクション","HeartGold Collection","Bộ sưu tập HeartGold",0,7,"2009-10-09",20,11,300,6000,"chưa thuế",""],
+["l1b","L1b","ソウルシルバーコレクション","SoulSilver Collection","Bộ sưu tập SoulSilver",0,7,"2009-10-09",20,11,300,6000,"chưa thuế",""],
+["l2","L2","よみがえる伝説","Reviving Legends","Huyền thoại hồi sinh",0,7,"2010-02-11",20,11,300,6000,"chưa thuế",""],
+["l3","L3","頂上大激突","Clash at the Summit","Đại chiến đỉnh cao",0,7,"2010-07-08",20,11,300,6000,"chưa thuế",""],
+["ll","LL","ロストリンク","Lost Link","Mối liên kết đã mất",1,7,"2010-04-16",null,7,191,null,"chưa thuế","Chưa rõ số gói/hộp"],
+["bw1a","BW1a","ブラックコレクション","Black Collection","Bộ sưu tập Đen",0,8,"2010-12-17",20,5,150,3000,"chưa thuế",""],
+["bw1b","BW1b","ホワイトコレクション","White Collection","Bộ sưu tập Trắng",0,8,"2010-12-17",20,5,150,3000,"chưa thuế",""],
+["bw2","BW2","レッドコレクション","Red Collection","Bộ sưu tập Đỏ",0,8,"2011-07-15",20,5,150,3000,"chưa thuế",""],
+["bw3a","BW3a","サイコドライブ","Psycho Drive","Xung lực siêu linh",0,8,"2011-09-16",20,5,150,3000,"chưa thuế",""],
+["bw3b","BW3b","ヘイルブリザード","Hail Blizzard","Bão tuyết mưa đá",0,8,"2011-09-16",20,5,150,3000,"chưa thuế",""],
+["bw4","BW4","ダークラッシュ","Dark Rush","Đợt tấn công bóng tối",0,8,"2011-12-16",20,5,150,3000,"chưa thuế",""],
+["bw5a","BW5a","リューズブラスト","Dragon Blast","Rồng bùng nổ",0,8,"2012-03-16",20,5,150,3000,"chưa thuế",""],
+["bw5b","BW5b","リューノブレード","Dragon Blade","Kiếm rồng",0,8,"2012-03-16",20,5,150,3000,"chưa thuế",""],
+["bw6a","BW6a","フリーズボルト","Freeze Bolt","Tia sét băng giá",0,8,"2012-07-13",20,5,150,3000,"chưa thuế",""],
+["bw6b","BW6b","コールドフレア","Cold Flare","Ngọn lửa lạnh",0,8,"2012-07-13",20,5,150,3000,"chưa thuế",""],
+["bw7","BW7","プラズマゲイル","Plasma Gale","Cuồng phong Plasma",0,8,"2012-09-14",20,5,150,3000,"chưa thuế",""],
+["bw8a","BW8a","ラセンフォース","Spiral Force","Lực xoắn ốc",0,8,"2012-12-14",20,5,150,3000,"chưa thuế",""],
+["bw8b","BW8b","ライデンナックル","Thunder Knuckle","Cú đấm sấm sét",0,8,"2012-12-14",20,5,150,3000,"chưa thuế",""],
+["bw9","BW9","メガロキャノン","Megalo Cannon","Đại bác Megalo",0,8,"2013-03-15",20,5,150,3000,"chưa thuế",""],
+["ds","DS","ドラゴンセレクション","Dragon Selection","Tuyển chọn Rồng",1,8,"2012-01-27",20,5,300,6000,"chưa thuế",""],
+["sc","SC","シャイニーコレクション","Shiny Collection","Bộ sưu tập sắc lạ",1,8,"2013-02-01",20,4,180,3600,"chưa thuế",""],
+["ebb","EBB","EXバトルブースト","EX Battle Boost","Tăng cường chiến đấu EX",1,8,"2013-07-13",20,5,150,3000,"chưa thuế",""],
+["xy1a","XY1a","コレクションX","Collection X","Bộ sưu tập X",0,9,"2013-12-13",20,5,150,3000,"chưa thuế",""],
+["xy1b","XY1b","コレクションY","Collection Y","Bộ sưu tập Y",0,9,"2013-12-13",20,5,150,3000,"chưa thuế",""],
+["xy2","XY2","ワイルドブレイズ","Wild Blaze","Lửa hoang",0,9,"2014-03-15",20,5,150,3000,"chưa thuế",""],
+["xy3","XY3","ライジングフィスト","Rising Fist","Nắm đấm trỗi dậy",0,9,"2014-06-14",20,5,150,3000,"chưa thuế",""],
+["xy4","XY4","ファントムゲート","Phantom Gate","Cổng bóng ma",0,9,"2014-09-13",20,5,150,3000,"chưa thuế",""],
+["xy5a","XY5a","ガイアボルケーノ","Gaia Volcano","Núi lửa Gaia",0,9,"2014-12-13",20,5,150,3000,"chưa thuế",""],
+["xy5b","XY5b","タイダルストーム","Tidal Storm","Bão thủy triều",0,9,"2014-12-13",20,5,150,3000,"chưa thuế",""],
+["xy6","XY6","エメラルドブレイク","Emerald Break","Bứt phá ngọc lục bảo",0,9,"2015-03-14",20,5,150,3000,"chưa thuế",""],
+["xy7","XY7","バンデットリング","Bandit Ring","Vòng đạo tặc",0,9,"2015-06-20",20,5,150,3000,"chưa thuế",""],
+["xy8a","XY8a","青い衝撃","Blue Shock","Chấn động xanh",0,9,"2015-09-26",20,5,150,3000,"chưa thuế",""],
+["xy8b","XY8b","赤い閃光","Red Flash","Tia chớp đỏ",0,9,"2015-09-26",20,5,150,3000,"chưa thuế",""],
+["xy9","XY9","破天の怒り","Rage of the Broken Heavens","Cơn giận phá trời",0,9,"2015-12-11",20,5,150,3000,"chưa thuế",""],
+["xy10","XY10","めざめる超王","Awakening Psychic King","Siêu vương thức tỉnh",0,9,"2016-03-18",20,5,150,3000,"chưa thuế",""],
+["xy11a","XY11a","爆熱の闘士","Fever-Burst Fighter","Đấu sĩ rực lửa",0,9,"2016-06-17",20,5,150,3000,"chưa thuế",""],
+["xy11b","XY11b","冷酷の反逆者","Cruel Traitor","Kẻ phản bội tàn nhẫn",0,9,"2016-06-17",20,5,150,3000,"chưa thuế",""],
+["cp1","CP1","マグマ団VSアクア団 ダブルクライシス","Double Crisis","Khủng hoảng kép",1,9,"2015-01-30",15,6,186,2790,"chưa thuế",""],
+["cp2","CP2","伝説キラコレクション","Legendary Shine Collection","Bộ sưu tập huyền thoại lấp lánh",1,9,"2015-07-18",null,4,186,null,"chưa thuế","Chưa rõ số gói/hộp"],
+["cp3","CP3","ポケキュンコレクション","PokéKyun Collection","Bộ sưu tập PokéKyun",1,9,"2016-01-29",20,4,186,3720,"chưa thuế",""],
+["cp4","CP4","プレミアムチャンピオンパック EX×M×BREAK","Premium Champion Pack","Gói Nhà vô địch cao cấp",2,9,"2016-04-16",10,10,463,4630,"chưa thuế",""],
+["cp5","CP5","幻・伝説ドリームキラコレクション","Mythical & Legendary Dream Shine Collection","Bộ sưu tập huyền thoại trong mơ",1,9,"2016-07-16",20,4,186,3720,"chưa thuế",""],
+["cp6","CP6","拡張パック 20th Anniversary","Expansion Pack 20th Anniversary","Kỷ niệm 20 năm",0,9,"2016-09-16",15,10,300,4500,"chưa thuế",""],
+["xybest","XY-BEST","THE BEST OF XY","The Best of XY","Tinh hoa XY",2,9,"2017-04-21",10,15,500,5000,"chưa thuế",""],
+["sm1s","SM1S","コレクション サン","Collection Sun","Bộ sưu tập Mặt trời",0,10,"2016-12-09",30,5,150,4500,"chưa thuế",""],
+["sm1m","SM1M","コレクション ムーン","Collection Moon","Bộ sưu tập Mặt trăng",0,10,"2016-12-09",30,5,150,4500,"chưa thuế",""],
+["sm2k","SM2K","キミを待つ島々","Islands Await You","Những hòn đảo chờ bạn",0,10,"2017-03-17",30,5,150,4500,"chưa thuế",""],
+["sm2l","SM2L","アローラの月光","Alolan Moonlight","Ánh trăng Alola",0,10,"2017-03-17",30,5,150,4500,"chưa thuế",""],
+["sm3h","SM3H","闘う虹を見たか","To Have Seen the Battle Rainbow","Cầu vồng chiến đấu",0,10,"2017-06-16",30,5,150,4500,"chưa thuế",""],
+["sm3n","SM3N","光を喰らう闇","Darkness that Consumes Light","Bóng tối nuốt ánh sáng",0,10,"2017-06-16",30,5,150,4500,"chưa thuế",""],
+["sm4s","SM4S","覚醒の勇者","Awakened Heroes","Dũng sĩ thức tỉnh",0,10,"2017-09-15",30,5,150,4500,"chưa thuế",""],
+["sm4a","SM4A","超次元の暴獣","Ultradimensional Beasts","Quái thú siêu chiều",0,10,"2017-09-15",30,5,150,4500,"chưa thuế",""],
+["sm5s","SM5S","ウルトラサン","Ultra Sun","Mặt trời Ultra",0,10,"2017-12-08",30,5,150,4500,"chưa thuế",""],
+["sm5m","SM5M","ウルトラムーン","Ultra Moon","Mặt trăng Ultra",0,10,"2017-12-08",30,5,150,4500,"chưa thuế",""],
+["sm6","SM6","禁断の光","Forbidden Light","Ánh sáng cấm kỵ",0,10,"2018-03-02",30,5,150,4500,"chưa thuế",""],
+["sm7","SM7","裂空のカリスマ","Sky-Splitting Charisma","Uy phong xé trời",0,10,"2018-06-01",30,5,150,4500,"chưa thuế",""],
+["sm8","SM8","超爆インパクト","Super-Burst Impact","Cú nổ siêu cấp",0,10,"2018-09-07",30,5,150,4500,"chưa thuế",""],
+["sm9","SM9","タッグボルト","Tag Bolt","Liên thủ sấm sét",0,10,"2018-12-07",30,5,150,4500,"chưa thuế",""],
+["sm10","SM10","ダブルブレイズ","Double Blaze","Lửa kép",0,10,"2019-03-01",30,5,150,4500,"chưa thuế",""],
+["sm11","SM11","ミラクルツイン","Miracle Twin","Song sinh kỳ diệu",0,10,"2019-05-31",30,5,150,4500,"chưa thuế",""],
+["sm12","SM12","オルタージェネシス","Alter Genesis","Sáng thế đổi thay",0,10,"2019-09-06",30,5,150,4500,"chưa thuế",""],
+["sm6a","SM6a","ドラゴンストーム","Dragon Storm","Bão rồng",1,10,"2018-04-06",30,5,150,4500,"chưa thuế",""],
+["sm6b","SM6b","チャンピオンロード","Champion Road","Đường đến quán quân",1,10,"2018-05-03",30,5,150,4500,"chưa thuế",""],
+["sm7a","SM7a","迅雷スパーク","Thunderclap Spark","Tia sét chớp nhoáng",1,10,"2018-07-06",30,5,150,4500,"chưa thuế",""],
+["sm7b","SM7b","フェアリーライズ","Fairy Rise","Tiên trỗi dậy",1,10,"2018-08-03",30,5,150,4500,"chưa thuế",""],
+["sm8a","SM8a","ダークオーダー","Dark Order","Mệnh lệnh bóng tối",1,10,"2018-10-05",30,5,150,4500,"chưa thuế",""],
+["sm9a","SM9a","ナイトユニゾン","Night Unison","Hợp tấu đêm",1,10,"2019-01-11",30,5,150,4500,"chưa thuế",""],
+["sm9b","SM9b","フルメタルウォール","Full Metal Wall","Bức tường thép",1,10,"2019-02-01",30,5,150,4500,"chưa thuế",""],
+["sm10a","SM10a","ジージーエンド","GG End","Kết thúc GG",1,10,"2019-04-05",30,5,150,4500,"chưa thuế",""],
+["sm10b","SM10b","スカイレジェンド","Sky Legend","Huyền thoại bầu trời",1,10,"2019-04-26",30,5,150,4500,"chưa thuế",""],
+["sm11a","SM11a","リミックスバウト","Remix Bout","Trận đấu phối lại",1,10,"2019-07-05",30,5,150,4500,"chưa thuế",""],
+["sm11b","SM11b","ドリームリーグ","Dream League","Giải đấu trong mơ",1,10,"2019-08-02",30,5,150,4500,"chưa thuế",""],
+["sm1p","SM1+","サン&ムーン 強化拡張パック","Sun & Moon Enhanced Pack","Mặt trời và Mặt trăng (tăng cường)",1,10,"2017-01-27",null,5,230,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["sm2p","SM2+","新たなる試練の向こう","Facing a New Trial","Vượt qua thử thách mới",1,10,"2017-04-21",null,5,230,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["sm3p","SM3+","ひかる伝説","Shining Legends","Huyền thoại tỏa sáng",1,10,"2017-07-15",null,6,230,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["sm4p","SM4+","GXバトルブースト","GX Battle Boost","Tăng cường chiến đấu GX",2,10,"2017-10-20",10,7,500,5000,"chưa thuế",""],
+["sm5p","SM5+","ウルトラフォース","Ultra Force","Sức mạnh Ultra",1,10,"2018-01-19",null,5,230,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["sm8b","SM8b","GXウルトラシャイニー","GX Ultra Shiny","Siêu sắc lạ GX",2,10,"2018-11-02",10,10,500,5000,"chưa thuế",""],
+["smp2","SMP2","名探偵ピカチュウ","Great Detective Pikachu","Thám tử lừng danh Pikachu",1,10,"2019-04-26",null,4,200,null,"chưa thuế","Số gói/hộp: các nguồn không khớp"],
+["sm12a","SM12a","TAG TEAM GX タッグオールスターズ","Tag Team GX: Tag All Stars","Toàn sao đồng đội",2,10,"2019-10-04",10,11,550,5500,"gồm thuế",""],
+["s1w","S1W","ソード","Sword","Kiếm",0,11,"2019-12-06",30,5,165,4950,"gồm thuế",""],
+["s1h","S1H","シールド","Shield","Khiên",0,11,"2019-12-06",30,5,165,4950,"gồm thuế",""],
+["s2","S2","反逆クラッシュ","Rebellion Crash","Cú va chạm phản nghịch",0,11,"2020-03-06",30,5,165,4950,"gồm thuế",""],
+["s3","S3","ムゲンゾーン","Infinity Zone","Vùng vô tận",0,11,"2020-06-05",30,5,165,4950,"gồm thuế",""],
+["s4","S4","仰天のボルテッカー","Amazing Volt Tackle","Cú lao điện kinh ngạc",0,11,"2020-09-18",30,5,165,4950,"gồm thuế",""],
+["s5i","S5I","一撃マスター","Single Strike Master","Bậc thầy Nhất Kích",0,11,"2021-01-22",30,5,165,4950,"gồm thuế",""],
+["s5r","S5R","連撃マスター","Rapid Strike Master","Bậc thầy Liên Kích",0,11,"2021-01-22",30,5,165,4950,"gồm thuế",""],
+["s6h","S6H","白銀のランス","Silver Lance","Ngọn thương bạc",0,11,"2021-04-23",30,5,165,4950,"gồm thuế",""],
+["s6k","S6K","漆黒のガイスト","Jet-Black Spirit","Linh hồn đen tuyền",0,11,"2021-04-23",30,5,165,4950,"gồm thuế",""],
+["s7d","S7D","摩天パーフェクト","Skyscraping Perfection","Hoàn mỹ chọc trời",0,11,"2021-07-09",30,5,165,4950,"gồm thuế",""],
+["s7r","S7R","蒼空ストリーム","Blue Sky Stream","Dòng chảy trời xanh",0,11,"2021-07-09",30,5,165,4950,"gồm thuế",""],
+["s8","S8","フュージョンアーツ","Fusion Arts","Nghệ thuật hợp thể",0,11,"2021-09-24",30,5,165,4950,"gồm thuế",""],
+["s9","S9","スターバース","Star Birth","Vì sao ra đời",0,11,"2022-01-14",30,5,165,4950,"gồm thuế",""],
+["s10d","S10D","タイムゲイザー","Time Gazer","Người nhìn thời gian",0,11,"2022-04-08",30,5,165,4950,"gồm thuế",""],
+["s10p","S10P","スペースジャグラー","Space Juggler","Người tung hứng không gian",0,11,"2022-04-08",30,5,165,4950,"gồm thuế",""],
+["s11","S11","ロストアビス","Lost Abyss","Vực thẳm thất lạc",0,11,"2022-07-15",30,5,165,4950,"gồm thuế",""],
+["s12","S12","パラダイムトリガー","Paradigm Trigger","Cò súng đổi vận",0,11,"2022-10-21",30,5,165,4950,"gồm thuế",""],
+["s1a","S1a","VMAXライジング","VMAX Rising","VMAX trỗi dậy",1,11,"2020-02-07",30,5,165,4950,"gồm thuế",""],
+["s2a","S2a","爆炎ウォーカー","Explosive Walker","Bước chân bùng lửa",1,11,"2020-04-24",30,5,165,4950,"gồm thuế",""],
+["s3a","S3a","伝説の鼓動","Legendary Heartbeat","Nhịp tim huyền thoại",1,11,"2020-07-10",20,7,253,5060,"gồm thuế",""],
+["s5a","S5a","双璧のファイター","Matchless Fighters","Song hùng chiến đấu",1,11,"2021-03-19",30,5,165,4950,"gồm thuế",""],
+["s6a","S6a","イーブイヒーローズ","Eevee Heroes","Những người hùng Eevee",1,11,"2021-05-28",30,5,165,4950,"gồm thuế",""],
+["s9a","S9a","バトルリージョン","Battle Region","Vùng chiến đấu",1,11,"2022-02-25",20,6,260,5200,"gồm thuế",""],
+["s10a","S10a","ダークファンタズマ","Dark Phantasma","Ảo ảnh bóng tối",1,11,"2022-05-13",20,6,260,5200,"gồm thuế",""],
+["s10b","S10b","Pokémon GO","Pokémon GO","Pokémon GO",1,11,"2022-06-17",20,6,260,5200,"gồm thuế",""],
+["s11a","S11a","白熱のアルカナ","Incandescent Arcana","Bí pháp rực sáng",1,11,"2022-09-02",20,6,260,5200,"gồm thuế",""],
+["s4a","S4a","シャイニースターV","Shiny Star V","Ngôi sao sắc lạ V",2,11,"2020-11-20",10,10,550,5500,"gồm thuế",""],
+["s8a","S8a","25th ANNIVERSARY COLLECTION","25th Anniversary Collection","Bộ sưu tập kỷ niệm 25 năm",0,11,"2021-10-22",16,5,297,4752,"gồm thuế",""],
+["s8b","S8b","VMAXクライマックス","VMAX Climax","Đỉnh cao VMAX",2,11,"2021-12-03",10,11,550,5500,"gồm thuế",""],
+["s12a","S12a","VSTARユニバース","VSTAR Universe","Vũ trụ VSTAR",2,11,"2022-12-02",10,10,550,5500,"gồm thuế",""],
+["sv1s","SV1S","スカーレットex","Scarlet ex","Scarlet ex",0,12,"2023-01-20",30,5,180,5400,"gồm thuế",""],
+["sv1v","SV1V","バイオレットex","Violet ex","Violet ex",0,12,"2023-01-20",30,5,180,5400,"gồm thuế",""],
+["sv2p","SV2P","スノーハザード","Snow Hazard","Hiểm họa tuyết",0,12,"2023-04-14",30,5,180,5400,"gồm thuế",""],
+["sv2d","SV2D","クレイバースト","Clay Burst","Đất sét bùng nổ",0,12,"2023-04-14",30,5,180,5400,"gồm thuế",""],
+["sv3","SV3","黒炎の支配者","Ruler of the Black Flame","Chúa tể hắc hỏa",0,12,"2023-07-28",30,5,180,5400,"gồm thuế",""],
+["sv4k","SV4K","古代の咆哮","Ancient Roar","Tiếng gầm cổ đại",0,12,"2023-10-27",30,5,180,5400,"gồm thuế",""],
+["sv4m","SV4M","未来の一閃","Future Flash","Tia chớp tương lai",0,12,"2023-10-27",30,5,180,5400,"gồm thuế",""],
+["sv5k","SV5K","ワイルドフォース","Wild Force","Sức mạnh hoang dã",0,12,"2024-01-26",30,5,180,5400,"gồm thuế",""],
+["sv5m","SV5M","サイバージャッジ","Cyber Judge","Phán quyết số",0,12,"2024-01-26",30,5,180,5400,"gồm thuế",""],
+["sv6","SV6","変幻の仮面","Transformation Mask","Mặt nạ biến ảo",0,12,"2024-04-26",30,5,180,5400,"gồm thuế",""],
+["sv7","SV7","ステラミラクル","Stellar Miracle","Phép màu tinh tú",0,12,"2024-07-19",30,5,180,5400,"gồm thuế",""],
+["sv8","SV8","超電ブレイカー","Super Electric Breaker","Lôi điện phá giáp",0,12,"2024-10-18",30,5,180,5400,"gồm thuế",""],
+["sv9","SV9","バトルパートナーズ","Battle Partners","Bạn đồng hành chiến đấu",0,12,"2025-01-24",30,5,180,5400,"gồm thuế",""],
+["sv10","SV10","ロケット団の栄光","Glory of Team Rocket","Vinh quang đội Rocket",0,12,"2025-04-18",30,5,180,5400,"gồm thuế",""],
+["sv1a","SV1a","トリプレットビート","Triplet Beat","Nhịp ba",1,12,"2023-03-10",30,5,180,5400,"gồm thuế",""],
+["sv3a","SV3a","レイジングサーフ","Raging Surf","Sóng cuồng nộ",1,12,"2023-09-22",30,5,180,5400,"gồm thuế",""],
+["sv5a","SV5a","クリムゾンヘイズ","Crimson Haze","Sương đỏ thẫm",1,12,"2024-03-22",30,5,180,5400,"gồm thuế",""],
+["sv6a","SV6a","ナイトワンダラー","Night Wanderer","Kẻ lang thang đêm",1,12,"2024-06-07",30,5,180,5400,"gồm thuế",""],
+["sv7a","SV7a","楽園ドラゴーナ","Paradise Dragona","Thiên đường rồng",1,12,"2024-09-13",30,5,180,5400,"gồm thuế",""],
+["sv9a","SV9a","熱風のアリーナ","Heat Wave Arena","Đấu trường gió nóng",1,12,"2025-03-14",30,5,180,5400,"gồm thuế",""],
+["sv2a","SV2a","ポケモンカード151","Pokémon Card 151","Thẻ Pokémon 151",1,12,"2023-06-16",20,7,290,5800,"gồm thuế",""],
+["sv4a","SV4a","シャイニートレジャーex","Shiny Treasure ex","Kho báu sắc lạ ex",2,12,"2023-12-01",10,10,550,5500,"gồm thuế",""],
+["sv8a","SV8a","テラスタルフェスex","Terastal Festival ex","Lễ hội Terastal ex",2,12,"2024-12-06",10,10,550,5500,"gồm thuế",""],
+["sv11b","SV11B","ブラックボルト","Black Bolt","Tia sét đen",1,12,"2025-06-06",20,7,290,5800,"gồm thuế",""],
+["sv11w","SV11W","ホワイトフレア","White Flare","Ngọn lửa trắng",1,12,"2025-06-06",20,7,290,5800,"gồm thuế",""],
+["m1l","M1L","メガブレイブ","Mega Brave","Dũng khí Mega",0,13,"2025-08-01",30,5,180,5400,"gồm thuế",""],
+["m1s","M1S","メガシンフォニア","Mega Symphonia","Giao hưởng Mega",0,13,"2025-08-01",30,5,180,5400,"gồm thuế",""],
+["m2","M2","インフェルノX","Inferno X","Hỏa ngục X",0,13,"2025-09-26",30,5,180,5400,"gồm thuế",""],
+["m3","M3","ムニキスゼロ","Nihil Zero","Hư vô Zero",0,13,"2026-01-23",30,5,180,5400,"gồm thuế",""],
+["m4","M4","ニンジャスピナー","Ninja Spinner","Con quay Ninja",0,13,"2026-03-13",30,5,180,5400,"gồm thuế",""],
+["m5","M5","アビスアイ","Abyss Eye","Mắt vực sâu",0,13,"2026-05-22",30,5,200,6000,"gồm thuế",""],
+["m6","M6","ストームエメラルダ","Storm Emeralda","Bão ngọc lục bảo",0,13,"2026-07-31",30,5,200,6000,"gồm thuế",""],
+["m7","M7","ハドウシーカー","Aura Seeker","Người truy tìm Ba đạo",0,13,"2026-11-27",30,5,200,6000,"gồm thuế",""],
+["m2a","M2a","MEGAドリームex","MEGA Dream ex","Giấc mơ MEGA ex",2,13,"2025-11-28",10,10,550,5500,"gồm thuế",""],
+["m6a","M6a","30th CELEBRATION","30th Celebration","Kỷ niệm 30 năm",0,13,"2026-09-16",20,6,360,7200,"gồm thuế",""],
+["sp-2015-06-26-190","","スペシャルBOX コイキングごっこ&ギャラドスごっこピカチュウ","Special Box Magikarp & Gyarados Pikachu","Pikachu hóa trang Magikarp và Gyarados",3,9,"2015-06-26",5,null,null,2500,"gồm thuế",""],
+["sp-2016-01-01-191","","スペシャルBOX メガリザードンXのポンチョを着たピカチュウ","Special Box Mega Charizard X Poncho Pikachu","Pikachu áo choàng Mega Charizard X",3,9,"2016-01-01",5,null,null,2500,"gồm thuế",""],
+["sp-2016-01-01-192","","スペシャルBOX メガリザードンYのポンチョを着たピカチュウ","Special Box Mega Charizard Y Poncho Pikachu","Pikachu áo choàng Mega Charizard Y",3,9,"2016-01-01",5,null,null,2500,"gồm thuế",""],
+["sp-2016-07-06-193","","スペシャルBOX レックウザポンチョを着たピカチュウ","Special Box Rayquaza Poncho Pikachu","Pikachu áo choàng Rayquaza",3,9,"2016-07-06",4,null,null,2500,"gồm thuế",""],
+["sp-2016-10-29-194","","マリオピカチュウスペシャルBOX","Mario Pikachu Special Box","Hộp Pikachu Mario",3,9,"2016-10-29",0,null,null,1650,"gồm thuế",""],
+["sp-2016-10-29-195","","ルイージピカチュウスペシャルBOX","Luigi Pikachu Special Box","Hộp Pikachu Luigi",3,9,"2016-10-29",0,null,null,1650,"gồm thuế",""],
+["sp-2016-12-17-196","","スペシャルBOX 団員ごっこピカチュウ","Special Box Pretend Grunt Pikachu","Pikachu đóng vai lính",3,10,"2016-12-17",6,null,null,2915,"gồm thuế",""],
+["sp-2017-02-01-197","","スペシャルBOX アローラロコン&ロコンポンチョのピカチュウ","Special Box Vulpix Poncho Pikachu","Pikachu áo choàng Vulpix",3,10,"2017-02-01",2,null,null,1980,"gồm thuế",""],
+["sp-2017-06-17-198","","スペシャルBOX リーリエ&コスモッグ","Special Box Lillie & Cosmog","Lillie và Cosmog",3,10,"2017-06-17",6,null,null,3080,"gồm thuế",""],
+["sp-2017-10-21-199","","スペシャルBOX Rokon's Crystal Season","Special Box Rokon's Crystal Season","Mùa pha lê của Vulpix",3,10,"2017-10-21",6,null,null,3080,"gồm thuế",""],
+["sp-2018-02-10-200","","スペシャルBOX ミミッキュだよ","Special Box Mimikyu","Hộp Mimikyu",3,10,"2018-02-10",6,null,null,3080,"gồm thuế",""],
+["sp-2018-03-14-201","","スペシャルBOX ポケモンセンタートウキョーDX","Pokémon Center Tokyo DX Special Box","Trung tâm Pokémon Tokyo DX",3,10,"2018-03-14",5,null,null,2860,"gồm thuế",""],
+["sp-2018-11-09-202","","スペシャルBOX ポケモンセンターヨコハマ","Pokémon Center Yokohama Special Box","Trung tâm Pokémon Yokohama",3,10,"2018-11-09",2,null,null,3135,"gồm thuế",""],
+["sp-2020-11-20-203","","スペシャルBOX ポケモンセンターカナザワオープン記念","Pokémon Center Kanazawa Opening Special Box","Mừng khai trương Kanazawa",3,11,"2020-11-20",19,null,null,5104,"gồm thuế",""],
+["sp-2021-07-22-204","","Yu NAGABA × ポケモンカードゲーム スペシャルBOX","Yu Nagaba Special Box","Hộp hợp tác Yu Nagaba",3,11,"2021-07-22",0,null,null,6226,"gồm thuế",""],
+["sp-2023-05-24-205","","YU NAGABA イーブイズ スペシャルBOX","Yu Nagaba Eevees Special Box","Hộp Yu Nagaba nhà Eevee",3,12,"2023-05-24",0,null,null,4800,"gồm thuế",""],
+["sp-2025-06-13-206","","スペシャルBOX ポケモンセンタートウホク","Pokémon Center Tohoku Special Box","Trung tâm Pokémon Tohoku",3,12,"2025-06-13",0,null,null,2090,"gồm thuế",""],
+["sp-2025-06-13-207","","スペシャルBOX ポケモンセンターヒロシマ","Pokémon Center Hiroshima Special Box","Trung tâm Pokémon Hiroshima",3,12,"2025-06-13",0,null,null,2090,"gồm thuế",""],
+["sp-2025-06-13-208","","スペシャルBOX ポケモンセンターフクオカ","Pokémon Center Fukuoka Special Box","Trung tâm Pokémon Fukuoka",3,12,"2025-06-13",0,null,null,2090,"gồm thuế",""],
+["m6abox","","30th CELEBRATION FUTURISTIC BOX","30th Celebration Futuristic Box","Hộp đặc biệt kỷ niệm 30 năm",3,13,"2026-09-16",null,null,null,27500,"gồm thuế",""],
+["dk-2016-12-09-210","","プレミアムトレーナーボックス (サン&ムーン)","Premium Trainer Box Sun & Moon","Hộp huấn luyện viên cao cấp Sun & Moon",4,10,"2016-12-09",20,null,null,5000,"chưa thuế",""],
+["dk-2017-12-08-211","","プレミアムトレーナーボックス ウルトラサン・ウルトラムーン","Premium Trainer Box Ultra Sun & Moon","Hộp huấn luyện viên Ultra Sun & Moon",4,10,"2017-12-08",null,null,null,5500,"gồm thuế","Nguồn chỉ ghi giá hiện hành, có thể gồm thuế 10%"],
+["dk-2018-02-16-212","","デッキビルドBOX ウルトラサン","Deck Build Box Ultra Sun","Hộp dựng bộ bài Ultra Sun",4,10,"2018-02-16",null,null,null,3850,"gồm thuế","Nguồn chỉ ghi giá hiện hành, có thể gồm thuế 10%"],
+["dk-2018-02-16-213","","デッキビルドBOX ウルトラムーン","Deck Build Box Ultra Moon","Hộp dựng bộ bài Ultra Moon",4,10,"2018-02-16",null,null,null,3850,"gồm thuế","Nguồn chỉ ghi giá hiện hành, có thể gồm thuế 10%"],
+["dk-2018-12-07-214","","プレミアムトレーナーボックス TAG TEAM GX","Premium Trainer Box Tag Team GX","Hộp huấn luyện viên Tag Team GX",4,10,"2018-12-07",null,null,null,null,"","Chưa có nguồn cho giá gốc"],
+["dk-2019-12-06-215","","プレミアムトレーナーボックス ソード&シールド","Premium Trainer Box Sword & Shield","Hộp huấn luyện viên Sword & Shield",4,11,"2019-12-06",20,null,null,6050,"gồm thuế",""],
+["dk-2021-01-22-216","","プレミアムトレーナーボックス ICHIGEKI・RENGEKI","Premium Trainer Box Single & Rapid Strike","Hộp huấn luyện viên Nhất Kích và Liên Kích",4,11,"2021-01-22",null,null,null,null,"","Chưa có nguồn cho giá gốc"],
+["dk-2021-05-28-217","","ハイクラスデッキ インテレオンVMAX","High Class Deck Inteleon VMAX","Bộ bài cao cấp Inteleon VMAX",4,11,"2021-05-28",null,null,null,2700,"gồm thuế",""],
+["dk-2021-11-05-218","","スペシャルデッキセット ザシアン・ザマゼンタvsムゲンダイナ","Special Deck Set Zacian, Zamazenta vs Eternatus","Bộ bài đặc biệt Zacian, Zamazenta đấu Eternatus",4,11,"2021-11-05",null,null,null,5500,"gồm thuế",""],
+["dk-2022-01-14-219","","プレミアムトレーナーボックス VSTAR","Premium Trainer Box VSTAR","Hộp huấn luyện viên VSTAR",4,11,"2022-01-14",null,null,null,6050,"gồm thuế",""],
+["dk-2022-11-04-220","","スペシャルデッキセット リザードンVSTAR vs レックウザVMAX","Special Deck Set Charizard VSTAR vs Rayquaza VMAX","Bộ bài Charizard đấu Rayquaza",4,11,"2022-11-04",null,null,null,null,"","Chưa có nguồn cho giá gốc"],
+["dk-2023-01-20-221","","プレミアムトレーナーボックスex","Premium Trainer Box ex","Hộp huấn luyện viên ex",4,12,"2023-01-20",20,null,null,6350,"gồm thuế",""],
+["dk-2023-07-28-222","","デッキビルドBOX 黒炎の支配者","Deck Build Box Ruler of the Black Flame","Hộp dựng bộ bài Chúa tể hắc hỏa",4,12,"2023-07-28",null,null,null,null,"","Chưa có nguồn cho giá gốc"],
+["dk-2023-11-10-223","","スペシャルデッキセットex フシギバナ・リザードン・カメックス","Special Deck Set ex Venusaur, Charizard, Blastoise","Bộ bài Venusaur, Charizard, Blastoise",4,12,"2023-11-10",null,null,null,null,"","Chưa có nguồn cho giá gốc"],
+["dk-2024-07-19-224","","デッキビルドBOX ステラミラクル","Deck Build Box Stellar Miracle","Hộp dựng bộ bài Phép màu tinh tú",4,12,"2024-07-19",null,null,null,4200,"gồm thuế",""],
+["dk-2024-11-22-225","","スタートデッキGenerations スペシャルバトルセット","Start Deck Generations Special Battle Set","Bộ đấu đặc biệt Generations",4,12,"2024-11-22",null,null,null,4620,"gồm thuế",""],
+["dk-2025-01-24-226","","デッキビルドBOX バトルパートナーズ","Deck Build Box Battle Partners","Hộp dựng bộ bài Bạn đồng hành",4,12,"2025-01-24",null,null,null,4200,"gồm thuế",""],
+["dk-2025-08-01-227","","プレミアムトレーナーボックスMEGA","Premium Trainer Box MEGA","Hộp huấn luyện viên MEGA",4,13,"2025-08-01",20,null,null,6350,"gồm thuế",""],
+["dk-2026-09-16-228","","30th CELEBRATION プレミアムデッキセット エーフィ・ブラッキー","30th Premium Deck Set Espeon & Umbreon","Bộ bài cao cấp Espeon và Umbreon",4,13,"2026-09-16",null,null,null,6200,"gồm thuế",""],
+["mg","","スペシャルデッキセットMEGA メガオーダイル・メガカイリュー・メガゲンガー","Special Deck Set MEGA","Bộ bài đặc biệt MEGA",4,13,"2026-11-13",null,null,null,5500,"gồm thuế",""]
+];
+
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const CATALOG=2;
+const seedBoxes=()=>SEED.map(r=>({id:r[0],code:r[1],nameJa:r[2],nameEn:r[3],nameVi:r[4],type:TYPES[r[5]],era:ERAS[r[6]],releaseDate:r[7],packsPerBox:r[8],cardsPerPack:r[9],packPriceYen:r[10],boxPriceYen:r[11],priceNote:r[12],check:r[13],image:''}));
+function seedState(){
+  return {version:1,catalog:CATALOG,activeProfileId:'p1',profiles:[{id:'p1',name:'Hồ sơ Chính'},{id:'p2',name:'Quỹ Dài Hạn'}],boxes:seedBoxes(),purchases:[]};
+}
+/* Người đang dùng bản 15 hộp: thêm hộp còn thiếu, bỏ các lần mua mẫu, giữ nguyên dữ liệu tự nhập */
+function upgrade(s,old){
+  if((old.catalog||1)>=CATALOG)return s;
+  const fresh=seedBoxes();
+  for(const n of fresh){
+    const o=s.boxes.find(b=>b.id===n.id);
+    if(!o){if(!s.boxes.some(b=>boxKey(b)===boxKey(n)))s.boxes.push(n)}
+    else{
+      if(n.id==='mg'){o.code='';}
+      if(n.id==='m6abox'){o.code='';}
+      if(!o.check)o.check=n.check;
+    }
+  }
+  s.purchases=s.purchases.filter(p=>!p.sample);
+  return s;
+}
+
+/* ---------- Kiểm tra và làm sạch dữ liệu ---------- */
+const str=(v,n=300)=>String(v??'').trim().slice(0,n);
+const numOrNull=v=>v===''||v==null||!isFinite(Number(v))||Number(v)<0?null:Number(v);
+const isDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+const okImage=s=>s==='idb'||/^data:image\/(png|jpe?g|webp|gif);base64,/.test(s)||/^https:\/\//.test(s);
+function cleanBox(b){
+  if(!b||typeof b!=='object')return null;
+  const o={id:str(b.id,80),code:str(b.code,30),nameJa:str(b.nameJa),nameEn:str(b.nameEn),nameVi:str(b.nameVi),
+    type:TYPES.find(t=>t.toLowerCase()===str(b.type).toLowerCase())||TYPES[0],era:str(b.era,60),
+    releaseDate:isDate(str(b.releaseDate))?str(b.releaseDate):'',packsPerBox:numOrNull(b.packsPerBox),cardsPerPack:numOrNull(b.cardsPerPack),
+    packPriceYen:numOrNull(b.packPriceYen),boxPriceYen:numOrNull(b.boxPriceYen),priceNote:str(b.priceNote,40),check:str(b.check,200),image:okImage(String(b.image||''))?String(b.image):''};
+  if(!o.code&&!o.nameJa&&!o.nameEn&&!o.nameVi)return null;
+  if(o.boxPriceYen==null&&o.packPriceYen!=null&&o.packsPerBox!=null)o.boxPriceYen=o.packPriceYen*o.packsPerBox;
+  return o;
+}
+function cleanState(d){
+  if(!d||!Array.isArray(d.profiles)||!Array.isArray(d.boxes)||!Array.isArray(d.purchases))return null;
+  const profiles=d.profiles.filter(p=>p&&p.id&&str(p.name)).map(p=>({id:str(p.id,80),name:str(p.name,60)}));
+  if(!profiles.length)return null;
+  const boxes=d.boxes.map(cleanBox).filter(Boolean).map(b=>(b.id||(b.id=uid()),b));
+  const pid=new Set(profiles.map(p=>p.id)),bid=new Set(boxes.map(b=>b.id));
+  const purchases=d.purchases.filter(p=>p&&pid.has(p.profileId)&&bid.has(p.boxId)&&Number.isInteger(Number(p.qty))&&Number(p.qty)>0&&numOrNull(p.price)!=null)
+    .map(p=>({id:str(p.id,80)||uid(),profileId:p.profileId,boxId:p.boxId,seal:p.seal==='unsealed'?'unsealed':'sealed',qty:Number(p.qty),price:Number(p.price),date:isDate(str(p.date))?p.date:'',note:str(p.note,500),sample:!!p.sample}));
+  return {version:1,catalog:CATALOG,profiles,boxes,purchases,activeProfileId:pid.has(d.activeProfileId)?d.activeProfileId:profiles[0].id};
+}
+
+/* ---------- Lưu trữ ---------- */
+let canStore=true,S;
+function load(){
+  let raw=null;
+  try{raw=localStorage.getItem(KEY)}catch(e){canStore=false}
+  if(raw){
+    try{const d=JSON.parse(raw),s=cleanState(d);if(s)return upgrade(s,d)}catch(e){}
+    try{localStorage.setItem(KEY+'.hong-'+Date.now(),raw)}catch(e){}
+  }
+  return seedState();
+}
+let idb=null;const written=new Map();
+const openIdb=()=>new Promise(res=>{try{const r=indexedDB.open('pkbox-anh',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+function storeImage(id,data){
+  if(written.get(id)===data)return;written.set(id,data);
+  const t=idb.transaction('img','readwrite');t.objectStore('img').put(data,id);
+  t.onabort=()=>{written.delete(id);toast('Không lưu được ảnh. Trình duyệt có thể đã hết chỗ.')};
+}
+async function hydrate(){
+  idb=await openIdb();
+  if(idb){
+    const store=idb.transaction('img').objectStore('img');
+    await Promise.all(S.boxes.filter(b=>b.image==='idb').map(b=>new Promise(res=>{const r=store.get(b.id);r.onsuccess=()=>{b.image=r.result||'';if(r.result)written.set(b.id,r.result);res()};r.onerror=res})));
+  }
+  save();render();
+}
+function save(){
+  try{
+    const boxes=S.boxes.map(b=>{if(idb&&b.image.startsWith('data:')){storeImage(b.id,b.image);return {...b,image:'idb'}}return b});
+    localStorage.setItem(KEY,JSON.stringify({...S,boxes}));canStore=true;
+  }catch(e){canStore=false}
+  document.getElementById('storageWarn').hidden=canStore;
+  return canStore;
+}
+function commit(msg){const ok=save();render();if(msg)toast(ok?msg:'Đã cập nhật nhưng KHÔNG lưu được. Hãy xuất file JSON ngay.')}
+
+/* ---------- Tiện ích hiển thị ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('vi-VN');
+const vnd=n=>nf.format(Math.round(n))+' đ';
+const yen=n=>'¥'+nf.format(n);
+const dmy=s=>s?s.split('-').reverse().join('/'):'—';
+const sealName=s=>s==='sealed'?'Nguyên seal':'Mất seal';
+const boxName=b=>b.nameEn||b.nameVi||b.nameJa||b.code;
+const boxById=id=>S.boxes.find(b=>b.id===id);
+let toastT;
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3500)}
+const norm=s=>String(s).normalize('NFKC').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').normalize('NFC').replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).replace(/[\s\-_.:・、。]/g,'');
+function defaultArt(b){
+  const c=ERA_COLOR[ERAS.indexOf(b.era)]||'#6b7280';
+  const code=esc(shortCode(b).slice(0,7));
+  return `<svg viewBox="0 0 120 150" role="img" aria-label="Ảnh mặc định của hộp ${code}">
+  <path d="M14 26 L30 12 H108 L92 26Z" fill="${c}" opacity=".55"/><path d="M92 26 L108 12 V122 L92 138Z" fill="${c}" opacity=".75"/>
+  <rect x="14" y="26" width="78" height="112" fill="${c}"/><rect x="21" y="52" width="64" height="38" fill="#fff"/>
+  <text x="53" y="80" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="700" font-size="${code.length>5?17:code.length>3?21:25}" fill="#16213a">${code}</text>
+  <text x="53" y="122" text-anchor="middle" font-size="9" fill="#fff" font-family="sans-serif">Chưa có ảnh</text></svg>`;
+}
+const shortCode=b=>b.code||(b.type==='Deck Box'?'DECK':b.type==='Special Box'?'SP':'BOX');
+/* Khi tự đăng web (GitHub Pages), ảnh đặt tại anh/<mã>.jpg được tự nhận */
+const folderImg=b=>!window.claude&&b.code&&b.type!=='Special Box'&&b.type!=='Deck Box'?'anh/'+encodeURIComponent(b.code)+'.jpg':'';
+const art=b=>{const src=b.image&&b.image!=='idb'?b.image:folderImg(b);return src?`<img src="${esc(src)}" loading="lazy" alt="Hộp ${esc(boxName(b))}" data-box="${esc(b.id)}">`:defaultArt(b)};
+document.addEventListener('error',e=>{const i=e.target;if(i.tagName==='IMG'&&i.dataset.box){const b=boxById(i.dataset.box);if(b)i.outerHTML=defaultArt(b)}},true);
+
+/* ---------- Tính giá trung bình ---------- */
+function positions(){
+  const m=new Map();
+  for(const p of S.purchases){
+    if(p.profileId!==S.activeProfileId)continue;
+    const k=p.boxId+'|'+p.seal;
+    let x=m.get(k);
+    if(!x)m.set(k,x={key:k,boxId:p.boxId,seal:p.seal,qty:0,cost:0,last:'',lots:[]});
+    x.qty+=p.qty;x.cost+=p.qty*p.price;if(p.date>x.last)x.last=p.date;x.lots.push(p);
+  }
+  for(const x of m.values()){x.avg=x.cost/x.qty;x.lots.sort((a,b)=>b.date.localeCompare(a.date))}
+  return [...m.values()].sort((a,b)=>b.last.localeCompare(a.last));
+}
+
+/* ---------- Vẽ giao diện ---------- */
+const ui={view:'catalog',open:new Set()};
+function fillSelect(el,all,values){
+  const cur=el.value;
+  el.innerHTML=`<option value="">${all}</option>`+values.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  el.value=values.includes(cur)?cur:'';
+}
+function render(){
+  $('profileSel').innerHTML=S.profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  $('profileSel').value=S.activeProfileId;
+  document.querySelector('[data-act=profile-del]').disabled=S.profiles.length<2;
+  for(const v of ['catalog','portfolio']){$('view-'+v).hidden=ui.view!==v;$('tab-'+v).setAttribute('aria-selected',ui.view===v)}
+  const eras=[...new Set([...ERAS,...S.boxes.map(b=>b.era)])].filter(e=>S.boxes.some(b=>b.era===e));
+  fillSelect($('fEra'),'Mọi thời kỳ',eras);
+  fillSelect($('fType'),'Mọi loại hộp',TYPES);
+  fillSelect($('fYear'),'Mọi năm',[...new Set(S.boxes.map(b=>b.releaseDate.slice(0,4)).filter(Boolean))].sort().reverse());
+  renderGrid();renderPortfolio();
+}
+function renderGrid(){
+  const pos=positions(),q=norm($('q').value),era=$('fEra').value,type=$('fType').value,year=$('fYear').value,owned=$('fOwned').checked,dir=$('fSort').value==='old'?1:-1;
+  const list=S.boxes.filter(b=>(!q||[b.code,b.nameJa,b.nameEn,b.nameVi].some(t=>norm(t).includes(q)))&&(!era||b.era===era)&&(!type||b.type===type)&&(!year||b.releaseDate.startsWith(year))&&(!owned||pos.some(p=>p.boxId===b.id))&&(!$('fCheck').checked||b.check))
+    .sort((a,b)=>dir*a.releaseDate.localeCompare(b.releaseDate));
+  $('count').textContent=`${list.length} / ${S.boxes.length} hộp`;
+  $('grid').innerHTML=list.length?list.map(b=>{
+    const held=pos.filter(p=>p.boxId===b.id).sort((a,c)=>a.seal.localeCompare(c.seal));
+    const pack=b.packsPerBox===0?'Không kèm gói':b.cardsPerPack?`${b.packsPerBox??'?'} gói × ${b.cardsPerPack} thẻ`:b.packsPerBox?`${b.packsPerBox} gói`:'—';
+    const price=b.boxPriceYen!=null?yen(b.boxPriceYen)+' / hộp':b.packPriceYen!=null?yen(b.packPriceYen)+' / gói':'Chưa rõ';
+    const sub=[b.packPriceYen!=null&&b.boxPriceYen!=null?yen(b.packPriceYen)+'/gói':'',b.priceNote].filter(Boolean).join(', ');
+    return `<article class="card" style="--era:${ERA_COLOR[ERAS.indexOf(b.era)]||'#6b7280'}">
+      <div class="art">${art(b)}</div>
+      <div class="body">
+        <div class="row1"><div class="code">${esc(shortCode(b))}</div><div class="type">${esc(b.type)}<br>${esc(b.era)}</div></div>
+        <div><div class="ja" lang="ja">${esc(b.nameJa)}</div><div class="en">${esc(b.nameEn)}</div><div class="vi">${esc(b.nameVi)}</div></div>
+        <dl class="specs"><dt>Phát hành</dt><dd>${dmy(b.releaseDate)}</dd><dt>Đóng gói</dt><dd>${pack}</dd><dt>Giá gốc</dt><dd>${price}${sub?`<br><small>${esc(sub)}</small>`:''}</dd></dl>
+        ${b.check?`<div class="chk">Cần kiểm tra: ${esc(b.check)}</div>`:''}
+        ${held.map(p=>`<div class="stamp">Đang giữ: ${nf.format(p.qty)} hộp (Giá TB: ${vnd(p.avg)})<br><small>${sealName(p.seal)}</small></div>`).join('')}
+        <div class="actions"><button class="primary" data-act="buy" data-id="${esc(b.id)}">+ Mua / Nhập kho</button><button data-act="box-edit" data-id="${esc(b.id)}" aria-label="Sửa hộp ${esc(boxName(b))}">Sửa</button></div>
+      </div></article>`}).join('')
+    :`<div class="empty">Không có hộp nào khớp. <button class="small" data-act="reset-filters">Bỏ bộ lọc</button></div>`;
+}
+function renderPortfolio(){
+  const pos=positions();
+  $('sQty').textContent=nf.format(pos.reduce((s,p)=>s+p.qty,0));
+  $('sCodes').textContent=nf.format(new Set(pos.map(p=>{const b=boxById(p.boxId);return b.code?b.code.toLowerCase():b.id})).size);
+  $('sCost').textContent=vnd(pos.reduce((s,p)=>s+p.cost,0));
+  $('rows').innerHTML=pos.length?pos.map(p=>{
+    const b=boxById(p.boxId),open=ui.open.has(p.key);
+    return `<tr class="pos" data-act="toggle" data-key="${esc(p.key)}">
+      <td><div class="name"><div class="thumb">${art(b)}</div><div><button aria-expanded="${open}">${open?'▾':'▸'} ${esc(boxName(b))}</button><div class="vi">${esc(b.code)} <span lang="ja">${esc(b.nameJa)}</span></div></div></div></td>
+      <td><span class="tag">${sealName(p.seal)}</span></td><td class="num">${nf.format(p.qty)}</td><td class="num">${vnd(p.avg)}</td><td class="num">${vnd(p.cost)}</td><td class="num">${dmy(p.last)}</td></tr>`
+    +(open?`<tr class="hist"><td colspan="6"><table><thead><tr><th>Ngày mua</th><th class="num">Số lượng</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th><th>Ghi chú</th><th></th></tr></thead><tbody>${p.lots.map(l=>`<tr><td>${dmy(l.date)}</td><td class="num">${nf.format(l.qty)}</td><td class="num">${vnd(l.price)}</td><td class="num">${vnd(l.qty*l.price)}</td><td>${esc(l.note)}</td><td class="num"><button class="small" data-act="lot-edit" data-id="${esc(l.id)}">Sửa</button> <button class="small danger" data-act="lot-del" data-id="${esc(l.id)}">Xóa</button></td></tr>`).join('')}</tbody></table></td></tr>`:'')
+  }).join(''):`<tr><td colspan="6">Hồ sơ này chưa có hộp nào. Vào "Danh mục box" rồi bấm "+ Mua / Nhập kho".</td></tr>`;
+}
+
+/* ---------- Hộp thoại ---------- */
+function openDlg(html){$('dlgBody').innerHTML=html;const d=$('dlg');if(!d.open)d.showModal()}
+const closeDlg=()=>$('dlg').close();
+const foot=(ok,extra='')=>`<p class="error" id="err" role="alert" hidden></p><div class="foot">${extra}<button type="button" data-act="close">Hủy</button><button type="submit" class="primary">${ok}</button></div>`;
+const fail=m=>{const e=$('err');e.textContent=m;e.hidden=false};
+function formDlg(title,inner,ok,onSubmit,extra){
+  openDlg(`<form id="frm" novalidate><h2>${esc(title)}</h2>${inner}${foot(ok,extra)}</form>`);
+  $('frm').addEventListener('submit',e=>{e.preventDefault();onSubmit(e.target.elements)});
+}
+function confirmDlg(title,text,ok,fn){formDlg(title,`<p>${esc(text)}</p>`,ok,()=>{closeDlg();fn()})}
+
+function buyDlg(boxId,lot){
+  const b=boxById(boxId);
+  formDlg((lot?'Sửa lần mua: ':'Mua / Nhập kho: ')+boxName(b),`
+    <p class="hint">${esc(b.code)} · Hồ sơ: ${esc(S.profiles.find(p=>p.id===S.activeProfileId).name)}</p>
+    <div class="form">
+      <fieldset class="full"><legend>Tình trạng màng bọc</legend><div class="radios">
+        <label><input type="radio" name="seal" value="sealed" ${lot?.seal!=='unsealed'?'checked':''}> Nguyên seal nilon</label>
+        <label><input type="radio" name="seal" value="unsealed" ${lot?.seal==='unsealed'?'checked':''}> Mất seal</label></div></fieldset>
+      <label>Số lượng hộp<input name="qty" id="iQty" type="number" min="1" step="1" inputmode="numeric" value="${lot?lot.qty:1}"></label>
+      <label>Đơn giá 1 hộp (đ)<input name="price" id="iPrice" inputmode="numeric" autocomplete="off" value="${lot?nf.format(lot.price):''}" placeholder="Ví dụ: 2.500.000"></label>
+      <label class="full">Ngày mua<input name="date" id="iDate" type="date" value="${esc(lot?lot.date:today())}"></label>
+      <label class="full">Ghi chú (nơi mua, tình trạng)<textarea name="note" id="iNote" maxlength="500">${esc(lot?.sample?'':lot?.note||'')}</textarea></label>
+    </div><p class="hint" id="total"></p>`,
+  lot?'Lưu thay đổi':'Nhập kho',f=>{
+    const qty=Number(f.qty.value),price=Number(f.price.value.replace(/\D/g,''));
+    if(!Number.isInteger(qty)||qty<1)return fail('Số lượng phải là số nguyên từ 1 trở lên.');
+    if(!f.price.value.replace(/\D/g,''))return fail('Hãy nhập đơn giá của 1 hộp.');
+    if(!isDate(f.date.value))return fail('Hãy chọn ngày mua.');
+    const data={seal:f.seal.value,qty,price,date:f.date.value,note:f.note.value.trim(),sample:false};
+    if(lot){Object.assign(lot,data);ui.open.add(lot.boxId+'|'+lot.seal)}
+    else S.purchases.push({id:uid(),profileId:S.activeProfileId,boxId,...data});
+    closeDlg();commit(lot?'Đã sửa lần mua':`Đã nhập ${qty} hộp`);
+  });
+  const upd=()=>{const f=$('frm').elements,p=Number(f.price.value.replace(/\D/g,'')),q=Number(f.qty.value);$('total').textContent=p&&q>0?'Thành tiền: '+vnd(p*q):''};
+  $('iPrice').addEventListener('input',e=>{const d=e.target.value.replace(/\D/g,'').slice(0,12);e.target.value=d?nf.format(Number(d)):'';upd()});
+  $('iQty').addEventListener('input',upd);upd();
+}
+
+function shrink(file){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();r.onerror=rej;
+    r.onload=()=>{const i=new Image();i.onerror=rej;i.onload=()=>{
+      const k=Math.min(1,420/Math.max(i.width,i.height)),c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(i.width*k));c.height=Math.max(1,Math.round(i.height*k));
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);
+      res(c.toDataURL('image/jpeg',.8))};i.src=r.result};
+    r.readAsDataURL(file);
+  });
+}
+function boxDlg(box){
+  const b=box||{type:TYPES[0],era:'MEGA'};
+  let image=b.image||'';
+  const inp=(n,l,type='text',cls='')=>`<label class="${cls}">${l}<input name="${n}" id="b_${n}" type="${type}" value="${esc(b[n]??'')}" ${type==='number'?'min="0" step="1"':''}></label>`;
+  formDlg(box?'Sửa thông tin hộp':'Thêm Box mới',`<div class="form">
+    ${inp('code','Mã bộ thẻ (ví dụ SV2a, M7)')}${inp('releaseDate','Ngày phát hành','date')}
+    ${inp('nameJa','Tên tiếng Nhật','text','full')}${inp('nameEn','Tên tiếng Anh','text','full')}${inp('nameVi','Tên tiếng Việt','text','full')}
+    <label>Phân loại hộp<select name="type" id="b_type">${TYPES.map(t=>`<option ${t===b.type?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label>Thời kỳ<select name="era" id="b_era">${[...new Set([...ERAS,b.era].filter(Boolean))].map(t=>`<option ${t===b.era?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
+    ${inp('packsPerBox','Số gói / hộp','number')}${inp('cardsPerPack','Số thẻ / gói','number')}
+    ${inp('packPriceYen','Giá gốc 1 gói (¥)','number')}${inp('boxPriceYen','Giá gốc 1 hộp (¥)','number')}
+    ${inp('priceNote','Ghi chú giá (gồm thuế / chưa thuế)','text','full')}
+    ${inp('check','Cần kiểm tra (xóa trống khi đã xác nhận đúng)','text','full')}
+    <label class="full">Ảnh hộp từ máy<input type="file" id="b_file" accept="image/*"></label>
+    <label class="full">Hoặc đường dẫn ảnh (https://)<input id="b_url" value="${esc(image.startsWith('https://')?image:'')}"><span class="hint">Ảnh từ đường dẫn ngoài không hiện khi chạy trong Claude. Hãy tải ảnh từ máy.</span></label>
+    <div class="full" id="imgState"></div>
+  </div>`,box?'Lưu thay đổi':'Thêm hộp',f=>{
+    const url=$('b_url').value.trim();
+    if(url&&!url.startsWith('https://'))return fail('Đường dẫn ảnh phải bắt đầu bằng https://');
+    const raw={id:box?box.id:uid(),image:url||(image.startsWith('https://')?'':image)};
+    for(const n of ['code','releaseDate','nameJa','nameEn','nameVi','type','era','packsPerBox','cardsPerPack','packPriceYen','boxPriceYen','priceNote','check'])raw[n]=f[n].value;
+    const o=cleanBox(raw);
+    if(!o)return fail('Hãy nhập ít nhất mã bộ thẻ hoặc một tên hộp.');
+    if(!box&&o.code&&S.boxes.some(x=>x.code.toLowerCase()===o.code.toLowerCase()&&x.type===o.type))return fail(`Đã có hộp mã ${o.code} thuộc loại ${o.type}. Hãy sửa hộp đó hoặc đổi mã.`);
+    if(box)Object.assign(box,o);else S.boxes.push(o);
+    closeDlg();commit(box?'Đã lưu hộp':'Đã thêm hộp mới');
+  },box?'<button type="button" class="danger left" id="boxDel">Xóa hộp</button>':'');
+  const state=()=>{$('imgState').innerHTML=image?'Hộp đang có ảnh. <button type="button" class="small" id="imgClear">Bỏ ảnh</button>':'';const c=$('imgClear');if(c)c.onclick=()=>{image='';$('b_url').value='';$('b_file').value='';state()}};
+  state();
+  $('b_file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{image=await shrink(f);$('b_url').value='';state()}catch(x){fail('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.')}};
+  if(box)$('boxDel').onclick=()=>{
+    const n=S.purchases.filter(p=>p.boxId===box.id).length;
+    if(n)return fail(`Không xóa được: hộp này có ${n} lần mua (tính cả các hồ sơ khác). Hãy xóa các lần mua trước.`);
+    confirmDlg('Xóa hộp?',boxName(box)+' sẽ bị xóa khỏi danh mục.','Xóa hộp',()=>{S.boxes=S.boxes.filter(x=>x!==box);commit('Đã xóa hộp')});
+  };
+}
+
+function profileDlg(p){
+  formDlg(p?'Đổi tên hồ sơ':'Thêm hồ sơ',`<div class="form"><label class="full">Tên hồ sơ<input name="name" id="pName" maxlength="60" value="${esc(p?.name||'')}"></label></div>`,p?'Lưu tên':'Thêm hồ sơ',f=>{
+    const name=f.name.value.trim();
+    if(!name)return fail('Hãy nhập tên hồ sơ.');
+    if(S.profiles.some(x=>x!==p&&x.name.toLowerCase()===name.toLowerCase()))return fail('Đã có hồ sơ tên này.');
+    if(p)p.name=name;else{const n={id:uid(),name};S.profiles.push(n);S.activeProfileId=n.id;ui.open.clear()}
+    closeDlg();commit(p?'Đã đổi tên hồ sơ':'Đã thêm hồ sơ '+name);
+  });
+}
+
+/* ---------- Nhập / Xuất ---------- */
+const platform=window.claude?.use?window.claude.use('downloads').catch(()=>null):null;
+async function saveFile(filename,obj){
+  const data=JSON.stringify(obj,null,2);
+  const showText=()=>{const t=$('outText');t.hidden=false;$('outHelp').hidden=false;t.value=data;t.select()};
+  try{
+    if(platform){const d=await platform;if(!d)return showText();await d.save({filename,data})}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+  }catch(e){showText()}
+}
+const boxKey=b=>b.code?('c:'+b.code.toLowerCase()+'|'+b.type):('n:'+norm(b.nameJa||b.nameEn||b.nameVi)+'|'+b.releaseDate);
+/* ---------- Nạp nhiều ảnh ---------- */
+async function loadImages(files){
+  let done=0;const miss=[];
+  for(const f of files){
+    const key=norm(f.name.replace(/\.[^.]+$/,''));
+    const hit=S.boxes.filter(b=>[b.code,b.nameJa,b.nameEn,b.nameVi].some(t=>t&&norm(t)===key)).sort((a,b)=>(a.type==='Special Box'||a.type==='Deck Box')-(b.type==='Special Box'||b.type==='Deck Box'))[0];
+    if(!hit){miss.push(f.name);continue}
+    try{hit.image=await shrink(f);done++}catch(e){miss.push(f.name)}
+  }
+  commit(`Đã gắn ${done} ảnh`);
+  $('imgResult').textContent=`Đã gắn ${done} ảnh.`+(miss.length?` Không khớp: ${miss.join(', ')}`:'');
+}
+function mergeBoxes(list){
+  let added=0,updated=0,skipped=0;
+  for(const raw of list){
+    const o=cleanBox(raw);
+    if(!o){skipped++;continue}
+    const old=(o.id&&S.boxes.find(x=>x.id===o.id))||S.boxes.find(x=>boxKey(x)===boxKey(o));
+    if(old){
+      for(const k in o)if(k!=='id'&&raw[k]!==undefined&&raw[k]!==''&&o[k]!==''&&o[k]!=null)old[k]=o[k];
+      updated++;
+    }else{o.id=o.id||uid();S.boxes.push(o);added++}
+  }
+  commit(`Thêm ${added} hộp, cập nhật ${updated}${skipped?`, bỏ qua ${skipped} dòng thiếu mã và tên`:''}`);
+}
+function doImport(text){
+  let d;
+  try{d=JSON.parse(text.replace(/^\uFEFF/,''))}catch(e){return fail('Nội dung không phải JSON hợp lệ: '+e.message)}
+  if(d&&Array.isArray(d.profiles)&&Array.isArray(d.purchases)){
+    const s=cleanState(d);
+    if(!s)return fail('File sao lưu bị thiếu hồ sơ hoặc danh sách hộp.');
+    const lost=d.purchases.length-s.purchases.length;
+    return confirmDlg('Khôi phục từ file sao lưu?',`Toàn bộ dữ liệu hiện tại sẽ bị thay bằng ${s.profiles.length} hồ sơ, ${s.boxes.length} hộp và ${s.purchases.length} lần mua trong file.${lost?` Có ${lost} lần mua không hợp lệ sẽ bị bỏ.`:''}`,'Thay toàn bộ',()=>{S=s;ui.open.clear();commit('Đã khôi phục dữ liệu')});
+  }
+  const list=Array.isArray(d)?d:d?.boxes;
+  if(!Array.isArray(list))return fail('Không tìm thấy danh sách hộp. File cần là một mảng hộp hoặc có khóa "boxes".');
+  closeDlg();mergeBoxes(list);
+}
+const plain=()=>S.boxes.map(b=>b.image==='idb'?{...b,image:''}:b);
+const TEMPLATE=[{code:'MA-BO',nameJa:'',nameEn:'New box name',nameVi:'Tên hộp mới',type:'Expansion Pack',era:'Scarlet & Violet',releaseDate:'2025-01-24',packsPerBox:30,cardsPerPack:5,packPriceYen:180,boxPriceYen:5400,priceNote:'gồm thuế',image:''}];
+function ioDlg(){
+  openDlg(`<div class="io"><h2>Nhập/Xuất dữ liệu</h2>
+    <h3>Xuất</h3>
+    <p class="hint">Dữ liệu chỉ nằm trong trình duyệt này. Hãy tải bản sao lưu sau mỗi đợt nhập.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="primary" id="xAll">Tải bản sao lưu đầy đủ</button><button id="xBox">Tải danh sách hộp</button><button id="xTpl">Tải file mẫu để nạp hộp</button></div>
+    <p class="hint" id="outHelp" hidden>Không tải được file ở đây. Sao chép toàn bộ nội dung dưới và lưu thành file .json.</p>
+    <textarea id="outText" aria-label="Nội dung JSON để sao chép" readonly hidden></textarea>
+    <h3>Nạp ảnh hộp hàng loạt</h3>
+    <p class="hint">Đặt tên mỗi ảnh theo mã bộ (SV2a.jpg, M7.png) hoặc đúng tên hộp, rồi chọn tất cả cùng lúc.</p>
+    <input type="file" id="inImgs" accept="image/*" multiple aria-label="Chọn nhiều ảnh hộp">
+    <p class="hint" id="imgResult" role="status"></p>
+    <h3>Nhập</h3>
+    <p class="hint">Danh sách hộp được gộp vào kho (trùng mã và loại thì cập nhật). Bản sao lưu đầy đủ sẽ thay toàn bộ dữ liệu, có hỏi lại trước.</p>
+    <input type="file" id="inFile" accept=".json,application/json" aria-label="Chọn file JSON">
+    <p class="hint">Hoặc dán nội dung JSON:</p>
+    <textarea id="inText" aria-label="Dán nội dung JSON"></textarea>
+    <p class="error" id="err" role="alert" hidden></p>
+    <div class="foot"><button data-act="close">Đóng</button><button class="primary" id="inGo">Nhập dữ liệu đã dán</button></div></div>`);
+  $('inImgs').onchange=e=>{loadImages([...e.target.files]);e.target.value=''};
+  $('xAll').onclick=()=>saveFile(`sao-luu-kho-box-${today()}.json`,{...S,boxes:plain()});
+  $('xBox').onclick=()=>saveFile(`danh-sach-box-${today()}.json`,{boxes:plain()});
+  $('xTpl').onclick=()=>saveFile('mau-nap-box.json',{boxes:TEMPLATE});
+  $('inFile').onchange=async e=>{const f=e.target.files[0];if(f){try{doImport(await f.text())}catch(x){fail('Không đọc được file.')}e.target.value=''}};
+  $('inGo').onclick=()=>$('inText').value.trim()?doImport($('inText').value):fail('Hãy dán nội dung JSON hoặc chọn file.');
+}
+
+/* ---------- Sự kiện ---------- */
+function resetFilters(){for(const i of ['q','fEra','fType','fYear'])$(i).value='';$('fOwned').checked=$('fCheck').checked=false;renderGrid()}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const {act,id}=el.dataset,lot=S.purchases.find(p=>p.id===id);
+  if(act==='view'){ui.view=el.dataset.view;render()}
+  else if(act==='close')closeDlg();
+  else if(act==='io')ioDlg();
+  else if(act==='buy')buyDlg(id);
+  else if(act==='box-add')boxDlg();
+  else if(act==='box-edit')boxDlg(boxById(id));
+  else if(act==='reset-filters')resetFilters();
+  else if(act==='toggle'){const k=el.dataset.key;ui.open.has(k)?ui.open.delete(k):ui.open.add(k);renderPortfolio();document.querySelector(`tr.pos[data-key="${CSS.escape(k)}"] button`)?.focus()}
+  else if(act==='lot-edit')buyDlg(lot.boxId,lot);
+  else if(act==='lot-del')confirmDlg('Xóa lần mua này?',`${lot.qty} hộp ${boxName(boxById(lot.boxId))}, ngày ${dmy(lot.date)}, đơn giá ${vnd(lot.price)}.`,'Xóa lần mua',()=>{S.purchases=S.purchases.filter(p=>p!==lot);commit('Đã xóa lần mua')});
+  else if(act==='clear-samples')confirmDlg('Xóa dữ liệu mua mẫu?','Xóa mọi lần mua mẫu ở tất cả hồ sơ. Các lần mua bạn tự nhập được giữ nguyên.','Xóa dữ liệu mẫu',()=>{S.purchases=S.purchases.filter(p=>!p.sample);commit('Đã xóa dữ liệu mẫu')});
+  else if(act==='profile-add')profileDlg();
+  else if(act==='profile-rename')profileDlg(S.profiles.find(p=>p.id===S.activeProfileId));
+  else if(act==='profile-del'){
+    const p=S.profiles.find(x=>x.id===S.activeProfileId),n=S.purchases.filter(x=>x.profileId===p.id).length;
+    confirmDlg(`Xóa hồ sơ "${p.name}"?`,`${n} lần mua trong hồ sơ này sẽ bị xóa theo. Hãy xuất bản sao lưu trước nếu còn cần.`,'Xóa hồ sơ',()=>{S.profiles=S.profiles.filter(x=>x!==p);S.purchases=S.purchases.filter(x=>x.profileId!==p.id);S.activeProfileId=S.profiles[0].id;ui.open.clear();commit('Đã xóa hồ sơ')});
+  }
+});
+$('profileSel').addEventListener('change',e=>{S.activeProfileId=e.target.value;ui.open.clear();save();render()});
+$('q').addEventListener('input',renderGrid);
+for(const i of ['fEra','fType','fYear','fSort','fOwned','fCheck'])$(i).addEventListener('change',renderGrid);
+addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){try{const s=cleanState(JSON.parse(e.newValue));if(s){S=s;render();hydrate()}}catch(x){}}});
+
+S=load();render();hydrate();
+</script>
+</body>
+</html>
