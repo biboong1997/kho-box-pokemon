@@ -841,6 +841,15 @@ function formDlg(title,inner,ok,onSubmit,extra){
   $('frm').addEventListener('submit',e=>{e.preventDefault();onSubmit(e.target.elements)});
 }
 function confirmDlg(title,text,ok,fn){formDlg(title,`<p>${esc(text)}</p>`,ok,()=>{closeDlg();fn()})}
+/* Mật khẩu chỉ để chống bấm xóa nhầm: nằm trong mã trang nên không phải bảo mật */
+const DEL_PASS='98';
+function delDlg(title,text,ok,fn){
+  formDlg(title,`<p>${esc(text)}</p><label>Mật khẩu xóa<input type="password" id="delPass" inputmode="numeric" autocomplete="off"></label>`,ok,()=>{
+    if($('delPass').value!==DEL_PASS){$('delPass').value='';$('delPass').focus();return fail('Sai mật khẩu, chưa xóa gì cả.')}
+    closeDlg();fn();
+  });
+  $('delPass').focus();
+}
 
 function buyDlg(boxId,lot){
   const b=boxById(boxId);
@@ -914,7 +923,7 @@ function boxDlg(box){
   if(box)$('boxDel').onclick=()=>{
     const n=S.purchases.filter(p=>p.boxId===box.id).length;
     if(n)return fail(`Không xóa được: hộp này có ${n} lần mua (tính cả các hồ sơ khác). Hãy xóa các lần mua trước.`);
-    confirmDlg('Xóa hộp?',boxName(box)+' sẽ bị xóa khỏi danh mục.','Xóa hộp',()=>{S.boxes=S.boxes.filter(x=>x!==box);commit('Đã xóa hộp')});
+    delDlg('Xóa hộp?',boxName(box)+' sẽ bị xóa khỏi danh mục.','Xóa hộp',()=>{S.boxes=S.boxes.filter(x=>x!==box);commit('Đã xóa hộp')});
   };
 }
 
@@ -1019,13 +1028,13 @@ document.addEventListener('click',e=>{
   else if(act==='reset-filters')resetFilters();
   else if(act==='toggle'){const k=el.dataset.key;ui.open.has(k)?ui.open.delete(k):ui.open.add(k);renderPortfolio();document.querySelector(`tr.pos[data-key="${CSS.escape(k)}"] button`)?.focus()}
   else if(act==='lot-edit')buyDlg(lot.boxId,lot);
-  else if(act==='lot-del')confirmDlg('Xóa lần mua này?',`${lot.qty} hộp ${boxName(boxById(lot.boxId))}, ngày ${dmy(lot.date)}, đơn giá ${vnd(lot.price)}.`,'Xóa lần mua',()=>{S.purchases=S.purchases.filter(p=>p!==lot);commit('Đã xóa lần mua')});
-  else if(act==='clear-samples')confirmDlg('Xóa dữ liệu mua mẫu?','Xóa mọi lần mua mẫu ở tất cả hồ sơ. Các lần mua bạn tự nhập được giữ nguyên.','Xóa dữ liệu mẫu',()=>{S.purchases=S.purchases.filter(p=>!p.sample);commit('Đã xóa dữ liệu mẫu')});
+  else if(act==='lot-del')delDlg('Xóa lần mua này?',`${lot.qty} hộp ${boxName(boxById(lot.boxId))}, ngày ${dmy(lot.date)}, đơn giá ${vnd(lot.price)}.`,'Xóa lần mua',()=>{S.purchases=S.purchases.filter(p=>p!==lot);commit('Đã xóa lần mua')});
+  else if(act==='clear-samples')delDlg('Xóa dữ liệu mua mẫu?','Xóa mọi lần mua mẫu ở tất cả hồ sơ. Các lần mua bạn tự nhập được giữ nguyên.','Xóa dữ liệu mẫu',()=>{S.purchases=S.purchases.filter(p=>!p.sample);commit('Đã xóa dữ liệu mẫu')});
   else if(act==='profile-add')profileDlg();
   else if(act==='profile-rename')profileDlg(S.profiles.find(p=>p.id===S.activeProfileId));
   else if(act==='profile-del'){
     const p=S.profiles.find(x=>x.id===S.activeProfileId),n=S.purchases.filter(x=>x.profileId===p.id).length;
-    confirmDlg(`Xóa hồ sơ "${p.name}"?`,`${n} lần mua trong hồ sơ này sẽ bị xóa theo. Hãy xuất bản sao lưu trước nếu còn cần.`,'Xóa hồ sơ',()=>{S.profiles=S.profiles.filter(x=>x!==p);S.purchases=S.purchases.filter(x=>x.profileId!==p.id);S.activeProfileId=S.profiles[0].id;ui.open.clear();commit('Đã xóa hồ sơ')});
+    delDlg(`Xóa hồ sơ "${p.name}"?`,`${n} lần mua trong hồ sơ này sẽ bị xóa theo. Hãy xuất bản sao lưu trước nếu còn cần.`,'Xóa hồ sơ',()=>{S.profiles=S.profiles.filter(x=>x!==p);S.purchases=S.purchases.filter(x=>x.profileId!==p.id);S.activeProfileId=S.profiles[0].id;ui.open.clear();commit('Đã xóa hồ sơ')});
   }
 });
 $('profileSel').addEventListener('change',e=>{S.activeProfileId=e.target.value;ui.open.clear();save();render()});
